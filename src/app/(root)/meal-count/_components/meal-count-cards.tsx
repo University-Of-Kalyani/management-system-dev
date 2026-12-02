@@ -1,3 +1,4 @@
+import Link from "next/link"
 import {
   ForkKnife as Drumstick,
   Leaf,
@@ -28,24 +29,28 @@ export function MealCountCards({ data }: { data: DailyMealCounts }) {
 
   const stats = [
     {
+      kind: "total",
       label: "Total Meals",
       value: totals.totalMeal,
       icon: Utensils,
       className: "text-primary",
     },
     {
+      kind: "guest",
       label: "Guest Meals",
       value: totals.totalGuestMeal,
       icon: Users,
       className: "text-blue-600",
     },
     {
+      kind: "veg",
       label: "Vegetarian",
       value: totals.totalVeg,
       icon: Leaf,
       className: "text-green-600",
     },
     {
+      kind: "nonveg",
       label: "Non-Veg",
       value: totals.totalNonVeg,
       icon: Drumstick,
@@ -61,19 +66,25 @@ export function MealCountCards({ data }: { data: DailyMealCounts }) {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((stat) => (
-          <Card key={stat.label}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-muted-foreground text-sm font-medium">
-                {stat.label}
-              </CardTitle>
-              <stat.icon className={cn("h-4 w-4", stat.className)} />
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold tabular-nums">
-                {stat.value}
-              </div>
-            </CardContent>
-          </Card>
+          <Link
+            key={stat.label}
+            href={`/meal-count/details?kind=${stat.kind}`}
+            aria-label={`See who is in ${stat.label}`}
+          >
+            <Card className="hover:border-primary/40 h-full transition-shadow hover:shadow-sm">
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-muted-foreground text-sm font-medium">
+                  {stat.label}
+                </CardTitle>
+                <stat.icon className={cn("h-4 w-4", stat.className)} />
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-bold tabular-nums">
+                  {stat.value}
+                </div>
+              </CardContent>
+            </Card>
+          </Link>
         ))}
       </div>
 
