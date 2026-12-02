@@ -97,6 +97,27 @@ export async function POST() {
       return Response.json({ error: "Already Generated" }, { status: 400 })
     }
 
+    // The count only includes approved guest meals, so a request still waiting
+    // would silently be left out of what the kitchen cooks. The manager has to
+    // approve or decline every one for this slot first. The dashboard checks
+    // the same thing up front; this is the backstop for stale tabs.
+    const pendingGuestMeals = await prisma.guestMeal.count({
+      where: {
+        mealTime,
+        status: GuestMealStatusType.PENDING,
+        date: { gte: guestDayStart, lte: guestDayEnd },
+      },
+    })
+    if (pendingGuestMeals > 0) {
+      return Response.json(
+        {
+          error: `${pendingGuestMeals} guest meal request${pendingGuestMeals === 1 ? " is" : "s are"} still pending. Approve or decline ${pendingGuestMeals === 1 ? "it" : "them"} before generating the meal count.`,
+          pendingGuestMeals,
+        },
+        { status: 409 }
+      )
+    }
+
     // Same order the booking form uses, so the count and the bookings can
     // never disagree about what is on offer.
     const { nonVegPriority } = await getMessConfig()

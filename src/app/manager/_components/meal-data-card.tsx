@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import Link from "next/link"
 import {
   CookingPot as ChefHat,
@@ -14,7 +15,7 @@ import { useQuery } from "@tanstack/react-query"
 import { useSession } from "next-auth/react"
 
 import { formatIST } from "@/lib/date"
-import type { DailyMealActivity, User } from "@/lib/generated/prisma"
+import type { DailyMealActivity, GuestMeal, User } from "@/lib/generated/prisma"
 import kyInstance from "@/lib/ky"
 import {
   BUCKET_LABELS,
@@ -24,7 +25,7 @@ import {
   type MealBucket,
 } from "@/lib/meal-priority"
 import { toast } from "@/lib/toast"
-import { cn, formatRelativeDate } from "@/lib/utils"
+import { cn, formatRelativeDate, getCurrentMealSlot } from "@/lib/utils"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -34,7 +35,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -72,6 +72,34 @@ export function MealDataCard() {
     refetchOnWindowFocus: false,
   })
 
+  // Same query the pending-requests list renders, so approving or declining
+  // there updates this instantly.
+  const { data: pendingGuestMeals } = useQuery({
+    queryKey: ["guest-meals", "manager", "pending"],
+    queryFn: () =>
+      kyInstance
+        .get("/api/manager/meal/pending-guest-meals")
+        .json<Pick<GuestMeal, "id" | "mealTime">[]>(),
+    refetchOnWindowFocus: false,
+  })
+  const [confirmOpen, setConfirmOpen] = useState(false)
+
+  // Only the slot being generated matters: a pending dinner request does not
+  // hold up lunch.
+  const pendingForSlot = (pendingGuestMeals ?? []).filter(
+    (request) => request.mealTime === getCurrentMealSlot()
+  ).length
+
+  function handleGenerateClick() {
+    if (pendingForSlot > 0) {
+      toast.error(
+        `You must approve or decline ${pendingForSlot} pending guest meal request${pendingForSlot === 1 ? "" : "s"} before generating the meal count.`
+      )
+      return
+    }
+    setConfirmOpen(true)
+  }
+
   if (isError && error) {
     toast.error(error.message)
   }
@@ -107,16 +135,14 @@ export function MealDataCard() {
           </p>
         )}
         {!mealData && !isReadOnly && (
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <LoadingButton
-                // disabled={activeTime}
-                loading={isGenerating}
-                className="w-full sm:w-auto"
-              >
-                {"Generate Meal Count"}
-              </LoadingButton>
-            </AlertDialogTrigger>
+          <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+            <LoadingButton
+              loading={isGenerating}
+              onClick={handleGenerateClick}
+              className="w-full sm:w-auto"
+            >
+              {"Generate Meal Count"}
+            </LoadingButton>
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>

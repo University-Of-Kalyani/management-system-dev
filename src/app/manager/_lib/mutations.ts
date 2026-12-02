@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { HTTPError } from "ky"
 
 import {
   DailyMealActivity,
@@ -87,10 +88,22 @@ export function useGenerateMealData() {
     },
 
     onError: async (err) => {
-      //console.log(err)
+      // ky's own message is only the status line; the route's reason (pending
+      // guest requests, already generated) is in the body.
+      let message = err.message
+      if (err instanceof HTTPError) {
+        const body = await err.response
+          .json<{ error?: string }>()
+          .catch(() => null)
+        if (body?.error) message = body.error
+      }
       toast.error(
-        err.message || "An unexpected error occurred. Please try again later."
+        message || "An unexpected error occurred. Please try again later."
       )
+      // A guest request may have been raised since the page loaded.
+      queryClient.invalidateQueries({
+        queryKey: ["guest-meals", "manager", "pending"],
+      })
     },
   })
 }
