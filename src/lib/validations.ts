@@ -44,7 +44,8 @@ export const educationSchema = z
 // Meal preferences
 export const mealSchema = z.object({
   type: z.enum(["VEG", "NON_VEG"], {
-    required_error: "Meal type is required.",
+    error: (issue) =>
+      issue.input === undefined ? "Meal type is required." : undefined,
   }),
   nonVegType: z
     .enum(["CHICKEN", "FISH", "EGG", "NONE", "MUTTON"])
@@ -113,7 +114,8 @@ export const settingsSchema = z.object({
     .length(10, "Phone must be 10 digits")
     .regex(/^\d+$/, "Phone must be numbers only"),
   dob: z.date({
-    required_error: "Date of birth is required",
+    error: (issue) =>
+      issue.input === undefined ? "Date of birth is required" : undefined,
   }),
   address: z.string().min(1, "Address is required"),
 })

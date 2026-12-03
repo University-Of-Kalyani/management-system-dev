@@ -10,7 +10,7 @@ try {
   envSchema.parse(process.env)
 } catch (e) {
   if (e instanceof ZodError) {
-    console.error("Environment validation error:", e.errors)
+    console.error("Environment validation error:", e.issues)
   }
 }
 
