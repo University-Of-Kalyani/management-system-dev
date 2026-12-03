@@ -29,9 +29,9 @@ export function getCommonPinningStyles<TData>({
 
   return {
     boxShadow: isLastLeftPinnedColumn
-      ? "-5px 0 5px -5px var(--border) inset"
+      ? "inset -1px 0 0 0 var(--border)"
       : isFirstRightPinnedColumn
-        ? "5px 0 5px -5px var(--border) inset"
+        ? "inset 1px 0 0 0 var(--border)"
         : undefined,
     left: isPinned === "left" ? `${column.getStart("left")}px` : undefined,
     right:
