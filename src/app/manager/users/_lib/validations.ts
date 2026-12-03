@@ -21,7 +21,7 @@ export const createUserFineSchema = z.object({
   targetUserId: z.string().min(1, "User ID is required"),
   fineAmount: z.string().min(1, "Amount must be greater than 0"),
   fineReason: z.string().min(3, "Reason must be at least 3 characters"),
-  fineDueDate: z.coerce.date().refine((date) => date > new Date(), {
+  fineDueDate: z.date().refine((date) => date > new Date(), {
     message: "Due date must be in the future",
   }),
 })
