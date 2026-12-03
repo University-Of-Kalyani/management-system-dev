@@ -15,6 +15,12 @@ import {
   type VisibilityState,
 } from "@tanstack/react-table"
 
+import {
+  getCommonPinningStyles,
+  isStickyColumn,
+  STICKY_CELL_CLASS,
+} from "@/lib/data-table"
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -98,10 +104,16 @@ export function DataTable<TData, TValue>({
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
+              <TableRow key={headerGroup.id} className="group/row">
                 {headerGroup.headers.map((header) => {
                   return (
-                    <TableHead key={header.id}>
+                    <TableHead
+                      key={header.id}
+                      className={cn(
+                        isStickyColumn(header.column) && STICKY_CELL_CLASS
+                      )}
+                      style={getCommonPinningStyles({ column: header.column })}
+                    >
                       {header.isPlaceholder
                         ? null
                         : flexRender(
@@ -120,9 +132,16 @@ export function DataTable<TData, TValue>({
                 <TableRow
                   key={row.id}
                   data-state={row.getIsSelected() && "selected"}
+                  className="group/row"
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
+                    <TableCell
+                      key={cell.id}
+                      className={cn(
+                        isStickyColumn(cell.column) && STICKY_CELL_CLASS
+                      )}
+                      style={getCommonPinningStyles({ column: cell.column })}
+                    >
                       {flexRender(
                         cell.column.columnDef.cell,
                         cell.getContext()

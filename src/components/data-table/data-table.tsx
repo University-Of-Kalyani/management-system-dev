@@ -1,7 +1,11 @@
 import * as React from "react"
 import { flexRender, type Table as TanstackTable } from "@tanstack/react-table"
 
-import { getCommonPinningStyles } from "@/lib/data-table"
+import {
+  getCommonPinningStyles,
+  isStickyColumn,
+  STICKY_CELL_CLASS,
+} from "@/lib/data-table"
 import { cn } from "@/lib/utils"
 import {
   Table,
@@ -48,12 +52,15 @@ export function DataTable<TData>({
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
+              <TableRow key={headerGroup.id} className="group/row">
                 {headerGroup.headers.map((header) => {
                   return (
                     <TableHead
                       key={header.id}
                       colSpan={header.colSpan}
+                      className={cn(
+                        isStickyColumn(header.column) && STICKY_CELL_CLASS
+                      )}
                       style={{
                         ...getCommonPinningStyles({ column: header.column }),
                       }}
@@ -76,10 +83,14 @@ export function DataTable<TData>({
                 <TableRow
                   key={row.id}
                   data-state={row.getIsSelected() && "selected"}
+                  className="group/row"
                 >
                   {row.getVisibleCells().map((cell) => (
                     <TableCell
                       key={cell.id}
+                      className={cn(
+                        isStickyColumn(cell.column) && STICKY_CELL_CLASS
+                      )}
                       style={{
                         ...getCommonPinningStyles({ column: cell.column }),
                       }}
