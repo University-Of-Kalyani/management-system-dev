@@ -11,7 +11,8 @@ interface PaginatedMealCountRows {
   pageCount: number
 }
 
-export function matchesKind(row: MealCountRow, kind: MealCountKind) {
+// Not exported: a "use server" file may only export async functions.
+function matchesKind(row: MealCountRow, kind: MealCountKind) {
   switch (kind) {
     case "guest":
       return row.isGuest
