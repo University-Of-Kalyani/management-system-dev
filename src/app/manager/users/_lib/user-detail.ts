@@ -16,6 +16,7 @@ import {
 } from "@/lib/email"
 import {
   BillEntryType,
+  FineStatusType,
   GuestMealStatusType,
   MealStatusType,
   NotificationType,
@@ -27,6 +28,8 @@ import getSession from "@/lib/get-session"
 import { lockLedger } from "@/lib/ledger"
 import prisma from "@/lib/prisma"
 import { sendPushToUser } from "@/lib/push"
+
+const UNPAID_FINE_STATUSES = [FineStatusType.PENDING, FineStatusType.OVERDUE]
 
 const CHARGE_TYPES = [
   BillEntryType.MEAL_CHARGE,
@@ -40,47 +43,53 @@ const CHARGE_TYPES = [
 export async function getUserSummary(userId: string) {
   await requireManager()
 
-  const [user, latestBill, paidAgg, chargedAgg] = await Promise.all([
-    prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        image: true,
-        roomNo: true,
-        selfPhNo: true,
-        role: true,
-        status: true,
-        joinDate: true,
-      },
-    }),
-    prisma.userBill.findFirst({
-      where: { userId },
-      orderBy: { createdAt: "desc" },
-      select: { balanceRemaining: true },
-    }),
-    // Everything that brought the balance down. The old "Add advance" button
-    // and the opening balances wrote ADJUSTMENT_CREDIT rather than PAYMENT;
-    // counting only PAYMENT left charged - paid ≠ due for 19 boarders.
-    prisma.userBill.aggregate({
-      where: {
-        userId,
-        type: {
-          in: [
-            BillEntryType.PAYMENT,
-            BillEntryType.REFUND,
-            BillEntryType.ADJUSTMENT_CREDIT,
-          ],
+  const [user, latestBill, paidAgg, chargedAgg, unpaidFines] =
+    await Promise.all([
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          image: true,
+          roomNo: true,
+          selfPhNo: true,
+          role: true,
+          status: true,
+          joinDate: true,
         },
-      },
-      _sum: { amount: true },
-    }),
-    prisma.userBill.aggregate({
-      where: { userId, type: { in: CHARGE_TYPES } },
-      _sum: { amount: true },
-    }),
-  ])
+      }),
+      prisma.userBill.findFirst({
+        where: { userId },
+        orderBy: { createdAt: "desc" },
+        select: { balanceRemaining: true },
+      }),
+      // Everything that brought the balance down. The old "Add advance" button
+      // and the opening balances wrote ADJUSTMENT_CREDIT rather than PAYMENT;
+      // counting only PAYMENT left charged - paid ≠ due for 19 boarders.
+      prisma.userBill.aggregate({
+        where: {
+          userId,
+          type: {
+            in: [
+              BillEntryType.PAYMENT,
+              BillEntryType.REFUND,
+              BillEntryType.ADJUSTMENT_CREDIT,
+            ],
+          },
+        },
+        _sum: { amount: true },
+      }),
+      prisma.userBill.aggregate({
+        where: { userId, type: { in: CHARGE_TYPES } },
+        _sum: { amount: true },
+      }),
+      prisma.userFine.findMany({
+        where: { userId, status: { in: UNPAID_FINE_STATUSES } },
+        orderBy: { createdAt: "asc" },
+        select: { id: true, amount: true, reason: true, dueDate: true },
+      }),
+    ])
 
   if (!user) notFound()
 
@@ -91,6 +100,7 @@ export async function getUserSummary(userId: string) {
       totalPaid: Math.abs(paidAgg._sum.amount ?? 0),
       totalCharged: chargedAgg._sum.amount ?? 0,
     },
+    unpaidFines,
   }
 }
 
@@ -188,6 +198,54 @@ const recordPaymentSchema = z.object({
 
 export type RecordPaymentInput = z.input<typeof recordPaymentSchema>
 
+async function notifyPaymentRecorded({
+  target,
+  actorId,
+  amount,
+  newBalance,
+  billId,
+  method,
+}: {
+  target: { id: string; name: string | null; email: string | null }
+  actorId: string
+  amount: number
+  newBalance: number
+  billId: string
+  method: string
+}) {
+  const userId = target.id
+  await prisma.notification.create({
+    data: {
+      title: "Payment Recorded",
+      message: `A payment of ₹${amount.toFixed(2)} was recorded to your account. Your outstanding due is now ₹${newBalance.toFixed(2)}.`,
+      type: NotificationType.PAYMENT,
+      user: { connect: { id: userId } },
+      issuer: { connect: { id: actorId } },
+    },
+  })
+
+  after(() =>
+    sendPushToUser(userId, {
+      title: "Payment recorded",
+      body: `A payment of ₹${amount.toFixed(2)} was recorded to your account. Outstanding due: ₹${newBalance.toFixed(2)}.`,
+      icon: "/app-icon-192.png",
+      url: "/dashboard",
+      tag: `payment-${billId}`,
+    }).catch((err) => console.error("Push notification failed:", err))
+  )
+
+  if (target.email) {
+    await sendPaymentReceivedEmail({
+      to: target.email,
+      name: target.name,
+      amount,
+      newBalance,
+      method: method || null,
+      billId,
+    })
+  }
+}
+
 export async function recordPayment(
   input: RecordPaymentInput
 ): Promise<ApiResponse> {
@@ -247,36 +305,14 @@ export async function recordPayment(
       return { newBalance, billId: bill.id }
     })
 
-    await prisma.notification.create({
-      data: {
-        title: "Payment Recorded",
-        message: `A payment of ₹${amount.toFixed(2)} was recorded to your account. Your outstanding due is now ₹${result.newBalance.toFixed(2)}.`,
-        type: NotificationType.PAYMENT,
-        user: { connect: { id: userId } },
-        issuer: { connect: { id: actorId } },
-      },
+    await notifyPaymentRecorded({
+      target,
+      actorId,
+      amount,
+      newBalance: result.newBalance,
+      billId: result.billId,
+      method: paymentMethod,
     })
-
-    after(() =>
-      sendPushToUser(userId, {
-        title: "Payment recorded",
-        body: `A payment of ₹${amount.toFixed(2)} was recorded to your account. Outstanding due: ₹${result.newBalance.toFixed(2)}.`,
-        icon: "/app-icon-192.png",
-        url: "/dashboard",
-        tag: `payment-${result.billId}`,
-      }).catch((err) => console.error("Push notification failed:", err))
-    )
-
-    if (target.email) {
-      await sendPaymentReceivedEmail({
-        to: target.email,
-        name: target.name,
-        amount,
-        newBalance: result.newBalance,
-        method: paymentMethod || null,
-        billId: result.billId,
-      })
-    }
 
     revalidatePath("/manager/users")
     revalidatePath("/mess-prefect/users")
@@ -293,6 +329,117 @@ export async function recordPayment(
         error instanceof Error
           ? error.message
           : "Failed to record the payment.",
+    }
+  }
+}
+
+const payFineSchema = z.object({
+  fineId: z.string().min(1, "Choose a fine to pay"),
+  paymentMethod: z.string().trim().max(40).optional().default(""),
+  transactionId: z.string().trim().max(80).optional().default(""),
+})
+
+export type PayFineInput = z.input<typeof payFineSchema>
+
+export async function payFine(input: PayFineInput): Promise<ApiResponse> {
+  const session = await requireManager()
+  const actorId = session?.user.id
+  if (!actorId) return { status: "error", message: "Unauthorized" }
+
+  const parsed = payFineSchema.safeParse(input)
+  if (!parsed.success) {
+    return {
+      status: "error",
+      message:
+        parsed.error.issues[0]?.message ?? "Invalid payment details provided.",
+    }
+  }
+  const { fineId, paymentMethod, transactionId } = parsed.data
+
+  try {
+    const fine = await prisma.userFine.findUnique({
+      where: { id: fineId },
+      select: {
+        id: true,
+        userId: true,
+        amount: true,
+        reason: true,
+        user: { select: { id: true, name: true, email: true } },
+      },
+    })
+    if (!fine) return { status: "error", message: "Fine not found" }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const currentDue = await lockLedger(tx, fine.userId)
+
+      const claimed = await tx.userFine.updateMany({
+        where: { id: fine.id, status: { in: UNPAID_FINE_STATUSES } },
+        data: { status: FineStatusType.PAID, paidDate: new Date() },
+      })
+      if (claimed.count === 0) {
+        throw new Error("This fine is already paid or no longer payable.")
+      }
+
+      const newBalance = currentDue - fine.amount
+      const bill = await tx.userBill.create({
+        data: {
+          userId: fine.userId,
+          fineId: fine.id,
+          type: BillEntryType.PAYMENT,
+          amount: -fine.amount,
+          description: `Fine paid: ${fine.reason}${
+            paymentMethod ? ` via ${paymentMethod}` : ""
+          }${transactionId ? ` (txn: ${transactionId})` : ""}`,
+          balanceRemaining: newBalance,
+          issueDate: new Date(),
+          isPaid: true,
+        },
+        select: { id: true },
+      })
+
+      await tx.activityLog.create({
+        data: {
+          userId: actorId,
+          actionType: "PAYMENT_RECORDED",
+          entityType: "USER_FINE",
+          entityId: fine.id,
+          newData: {
+            amount: fine.amount,
+            reason: fine.reason,
+            paymentMethod,
+            transactionId,
+          },
+          details: `Recorded payment of ₹${fine.amount.toFixed(2)} for the fine "${fine.reason}" of ${
+            fine.user.name ?? fine.userId
+          }.`,
+        },
+      })
+
+      return { newBalance, billId: bill.id }
+    })
+
+    await notifyPaymentRecorded({
+      target: fine.user,
+      actorId,
+      amount: fine.amount,
+      newBalance: result.newBalance,
+      billId: result.billId,
+      method: paymentMethod,
+    })
+
+    revalidatePath("/manager/users")
+    revalidatePath("/mess-prefect/users")
+    revalidatePath("/dashboard")
+    await invalidate(cacheKeys.userFinance(fine.userId))
+    return {
+      status: "success",
+      message: `Fine of ₹${fine.amount.toFixed(2)} marked as paid. New balance: ₹${result.newBalance.toFixed(2)}.`,
+    }
+  } catch (error) {
+    return {
+      status: "error",
+      message:
+        error instanceof Error ? error.message : "Failed to pay the fine.",
     }
   }
 }
