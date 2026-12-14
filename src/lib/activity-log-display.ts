@@ -43,8 +43,8 @@ const ACTION_LABELS: Record<string, string> = {
 
 export function levelOfActivityLog(actionType: string): ActivityLogLevel {
   const a = actionType.toUpperCase()
-  if (/DELETE|FINE|DUE|TERMINAT|SUSPEND|FAIL/.test(a)) return "error"
-  if (/UPDATE|WARN|EXCLU/.test(a)) return "warning"
+  if (/DELETE|DUE|TERMINAT|SUSPEND|FAIL/.test(a)) return "error"
+  if (/FINE|UPDATE|WARN|EXCLU/.test(a)) return "warning"
   return "info"
 }
 
