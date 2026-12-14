@@ -7,9 +7,11 @@ import { toast } from "@/lib/toast"
 
 import {
   addUserDue,
+  payFine,
   recordPayment,
   transferUserToAlumni,
   type AddDueInput,
+  type PayFineInput,
   type RecordPaymentInput,
   type TransferToAlumniInput,
 } from "./user-detail"
@@ -29,6 +31,24 @@ export function useRecordPayment() {
       }
     },
     onError: () => toast.error("Failed to record the payment."),
+  })
+}
+
+export function usePayFine() {
+  const router = useRouter()
+  return useMutation({
+    mutationFn: (input: PayFineInput) => payFine(input),
+    onSuccess: (res) => {
+      if (res.status === "success") {
+        fireConfetti()
+        haptic()
+        toast.success(res.message)
+        router.refresh()
+      } else {
+        toast.error(res.message)
+      }
+    },
+    onError: () => toast.error("Failed to pay the fine."),
   })
 }
 

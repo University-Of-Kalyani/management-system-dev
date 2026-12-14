@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { usePathname } from "next/navigation"
-import { GraduationCap, MinusCircle, Plus } from "@phosphor-icons/react"
+import { Gavel, GraduationCap, MinusCircle, Plus } from "@phosphor-icons/react"
 import { format } from "date-fns"
 
 import { cn } from "@/lib/utils"
@@ -19,10 +19,18 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Loader } from "@/components/ui/loader"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import UserAvatar from "@/components/UserAvatar"
 
 import {
   useAddUserDue,
+  usePayFine,
   useRecordPayment,
   useTransferUserToAlumni,
 } from "../_lib/mutations"
@@ -34,9 +42,10 @@ function inr(n: number) {
 
 export function UserDetailHeader({ data }: { data: UserSummary }) {
   const [payOpen, setPayOpen] = useState(false)
+  const [fineOpen, setFineOpen] = useState(false)
   const [dueOpen, setDueOpen] = useState(false)
   const [transferOpen, setTransferOpen] = useState(false)
-  const { user, summary } = data
+  const { user, summary, unpaidFines } = data
 
   const pathname = usePathname()
   const isMessPrefect = pathname.startsWith("/mess-prefect")
@@ -89,6 +98,14 @@ export function UserDetailHeader({ data }: { data: UserSummary }) {
         <Button onClick={() => setPayOpen(true)}>
           <Plus className="mr-1 h-4 w-4" /> Record payment
         </Button>
+        <Button
+          variant="outline"
+          disabled={unpaidFines.length === 0}
+          onClick={() => setFineOpen(true)}
+        >
+          <Gavel className="mr-1 h-4 w-4" /> Pay fine
+          {unpaidFines.length > 0 && ` (${unpaidFines.length})`}
+        </Button>
         {isMessPrefect && (
           <>
             <Button variant="outline" onClick={() => setDueOpen(true)}>
@@ -111,6 +128,12 @@ export function UserDetailHeader({ data }: { data: UserSummary }) {
         currentDue={summary.currentDue}
         open={payOpen}
         onOpenChange={setPayOpen}
+      />
+
+      <PayFineDialog
+        fines={unpaidFines}
+        open={fineOpen}
+        onOpenChange={setFineOpen}
       />
 
       {isMessPrefect && (
@@ -246,6 +269,111 @@ export function RecordPaymentDialog({
                 <Loader variant="spinner" size={16} className="mr-2" />
               )}
               Save payment
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function PayFineDialog({
+  fines,
+  open,
+  onOpenChange,
+}: {
+  fines: UserSummary["unpaidFines"]
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const [fineId, setFineId] = useState("")
+  const { mutate, isPending } = usePayFine()
+  const selected = fines.find((f) => f.id === fineId)
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setFineId("")
+        onOpenChange(next)
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Pay fine</DialogTitle>
+          <DialogDescription>
+            Choose the fine that was paid. Its amount is deducted from the
+            user&apos;s pending balance and the fine is marked as paid.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            mutate(
+              {
+                fineId,
+                paymentMethod: String(form.get("paymentMethod") ?? ""),
+                transactionId: String(form.get("transactionId") ?? ""),
+              },
+              {
+                onSuccess: (res) => {
+                  if (res.status === "success") {
+                    setFineId("")
+                    onOpenChange(false)
+                  }
+                },
+              }
+            )
+          }}
+          className="space-y-4"
+        >
+          <div className="space-y-2">
+            <Label htmlFor="fine">Fine</Label>
+            <Select value={fineId} onValueChange={setFineId}>
+              <SelectTrigger id="fine" className="w-full">
+                <SelectValue placeholder="Select a fine" />
+              </SelectTrigger>
+              <SelectContent>
+                {fines.map((fine) => (
+                  <SelectItem key={fine.id} value={fine.id}>
+                    {fine.reason} · {inr(fine.amount)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {selected && (
+              <p className="text-muted-foreground text-xs">
+                {inr(selected.amount)} will be recorded as paid
+                {selected.dueDate
+                  ? `, due ${format(new Date(selected.dueDate), "dd MMM yyyy")}`
+                  : ""}
+                .
+              </p>
+            )}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="fine-method">Method (optional)</Label>
+            <Input
+              id="fine-method"
+              name="paymentMethod"
+              placeholder="Cash / UPI / Bank"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="fine-txn">Transaction ID (optional)</Label>
+            <Input
+              id="fine-txn"
+              name="transactionId"
+              placeholder="e.g. UPI ref"
+            />
+          </div>
+          <DialogFooter>
+            <Button type="submit" disabled={isPending || !fineId}>
+              {isPending && (
+                <Loader variant="spinner" size={16} className="mr-2" />
+              )}
+              Pay fine
             </Button>
           </DialogFooter>
         </form>
