@@ -8,6 +8,7 @@ import { z } from "zod"
 import { cacheKeys, guestMealRateKeys, invalidate } from "@/lib/cache"
 import { MealTimeType, MealType, NonVegType } from "@/lib/generated/prisma"
 import { OFFERABLE_TYPES } from "@/lib/meal-priority"
+import { isMessClosed } from "@/lib/mess-closure"
 import {
   getMessConfig,
   MESS_CONFIG_DEFAULTS,
@@ -81,6 +82,7 @@ const gridKey = (row: Omit<GuestMealRateRow, "amount">) =>
 
 export async function getMessConfigForEditing(): Promise<{
   config: MessConfigValues
+  messClosed: boolean
   rates: GuestMealRateRow[]
   defaults: Pick<
     MessConfigValues,
@@ -89,8 +91,9 @@ export async function getMessConfigForEditing(): Promise<{
 }> {
   await requireMessPrefect()
 
-  const [config, rates] = await Promise.all([
+  const [config, messClosed, rates] = await Promise.all([
     getMessConfig(),
+    isMessClosed(),
     prisma.guestMealRate.findMany({
       select: { mealTime: true, type: true, nonVegType: true, amount: true },
       orderBy: [{ mealTime: "asc" }, { nonVegType: "asc" }],
@@ -101,6 +104,7 @@ export async function getMessConfigForEditing(): Promise<{
 
   return {
     config,
+    messClosed,
     rates: RATE_GRID.map((row) => ({
       ...row,
       amount: saved.get(gridKey(row)) ?? null,
@@ -295,6 +299,53 @@ export async function upsertGuestMealRate(
     revalidatePath("/mess-prefect/settings/mess-config")
     revalidatePath("/guest-meal")
     return { status: "success", message: "Rate saved." }
+  } catch (error) {
+    return {
+      status: "error",
+      message: error instanceof Error ? error.message : "Something went wrong.",
+    }
+  }
+}
+
+export async function setMessClosed(closed: boolean): Promise<ApiResponse> {
+  try {
+    const session = await requireMessPrefect()
+    const actorId = session.user.id
+    if (!actorId) return { status: "error", message: "Unauthorized" }
+
+    await prisma.messConfig.upsert({
+      where: { id: MESS_CONFIG_ID },
+      create: {
+        id: MESS_CONFIG_ID,
+        ...MESS_CONFIG_DEFAULTS,
+        nonVegPriority: [...MESS_CONFIG_DEFAULTS.nonVegPriority],
+        messClosed: closed,
+        updatedById: actorId,
+      },
+      update: { messClosed: closed, updatedById: actorId },
+    })
+
+    prisma.activityLog
+      .create({
+        data: {
+          userId: actorId,
+          actionType: "UPDATE",
+          entityType: "MESS_CONFIG",
+          entityId: MESS_CONFIG_ID,
+          oldData: { messClosed: !closed },
+          newData: { messClosed: closed },
+          details: closed ? "Closed the mess." : "Reopened the mess.",
+        },
+      })
+      .catch((err) => console.error("Activity log creation failed:", err))
+
+    revalidatePath("/", "layout")
+    return {
+      status: "success",
+      message: closed
+        ? "The mess is closed. Only you and admins can use the app."
+        : "The mess is open again.",
+    }
   } catch (error) {
     return {
       status: "error",
