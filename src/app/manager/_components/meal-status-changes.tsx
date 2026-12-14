@@ -14,9 +14,10 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Loader } from "@/components/ui/loader"
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area"
 import { P } from "@/components/custom/p"
+
+import { ListSkeleton } from "./list-skeleton"
 
 export function MealStatusChangesList() {
   const {
@@ -45,8 +46,8 @@ export function MealStatusChangesList() {
             Today&apos;s meal status changes by boarders.
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex justify-center">
-          <Loader variant="spinner" size={24} />
+        <CardContent>
+          <ListSkeleton />
         </CardContent>
       </Card>
     )

@@ -40,6 +40,7 @@ import { AlumniGuestBadge } from "@/components/AlumniGuestBadge"
 import { P } from "@/components/custom/p"
 
 import { useUpdateGuestMealStatus } from "../_lib/mutations"
+import { ListSkeleton } from "./list-skeleton"
 
 export function GuestRequestsList() {
   const { data: session } = useSession()
@@ -80,7 +81,7 @@ export function GuestRequestsList() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <Loader variant="spinner" size={24} className="mx-auto mt-4" />
+          <ListSkeleton />
         </CardContent>
       </Card>
     )

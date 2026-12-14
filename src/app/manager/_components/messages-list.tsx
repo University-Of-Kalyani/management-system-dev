@@ -13,10 +13,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Loader } from "@/components/ui/loader"
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { P } from "@/components/custom/p"
+
+import { ListSkeleton } from "./list-skeleton"
 
 export function MessagesList() {
   const {
@@ -45,8 +46,8 @@ export function MessagesList() {
             Recent communications and updates regarding meals.
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex justify-center">
-          <Loader variant="spinner" size={24} />
+        <CardContent>
+          <ListSkeleton />
         </CardContent>
       </Card>
     )
