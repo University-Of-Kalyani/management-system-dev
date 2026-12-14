@@ -617,6 +617,10 @@ model MessConfig {
   /// How long meal preferences stay locked after a count is generated.
   mealPreferenceLockMinutes Int @default(120) @map("meal_preference_lock_minutes")
 
+  /// The mess office has shut the app. Only the mess prefect and admins get
+  /// in; everyone else sees the closed screen.
+  messClosed Boolean @default(false) @map("mess_closed")
+
   updatedAt   DateTime @updatedAt @map("updated_at")
   updatedById String?  @map("updated_by_id")
   updatedBy   User?    @relation("MessConfigEditor", fields: [updatedById], references: [id], onDelete: SetNull)

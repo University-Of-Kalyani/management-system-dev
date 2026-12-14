@@ -4,6 +4,7 @@ import { Session } from "next-auth"
 import { UserStatusType } from "@/lib/generated/prisma"
 
 import getSession from "./get-session"
+import { redirectIfMessClosed } from "./mess-closure"
 
 export async function requireUser(): Promise<Session> {
   const session = await getSession()
@@ -16,5 +17,6 @@ export async function requireUser(): Promise<Session> {
   // Former boarders transferred to the alumni directory are archived and may no
   // longer access the app; their financial records are preserved server-side.
   if (session.user.status === UserStatusType.FORMA) redirect("/not-user/alumni")
+  await redirectIfMessClosed(session.user.role)
   return session
 }

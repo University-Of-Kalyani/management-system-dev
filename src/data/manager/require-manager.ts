@@ -5,6 +5,7 @@ import { redirect } from "next/navigation"
 import { canManage } from "@/lib/authz"
 import { UserStatusType } from "@/lib/generated/prisma"
 import getSession from "@/lib/get-session"
+import { redirectIfMessClosed } from "@/lib/mess-closure"
 
 export default async function requireManager() {
   const session = await getSession()
@@ -13,5 +14,6 @@ export default async function requireManager() {
   if (!canManage(session.user.role)) return redirect("/not-manager")
   if (session.user.status === UserStatusType.SUSPENDED)
     redirect("/not-user/suspended")
+  await redirectIfMessClosed(session.user.role)
   return session
 }

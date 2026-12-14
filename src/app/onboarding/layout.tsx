@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation"
 import { auth } from "@/auth"
 
+import { redirectIfMessClosed } from "@/lib/mess-closure"
 import { PageContainer } from "@/components/page-container"
 
 export default async function Layout({
@@ -11,6 +12,7 @@ export default async function Layout({
   const session = await auth()
   if (!session) redirect("/login")
   if (session.user.onboardingCompleted) redirect("/")
+  await redirectIfMessClosed(session.user.role)
 
   return (
     // Same container every other page uses. The old layout had py-4 but no

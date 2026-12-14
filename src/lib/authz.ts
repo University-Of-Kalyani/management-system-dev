@@ -22,3 +22,20 @@ export function canManage(role: UserRoleType | null | undefined): boolean {
 export function isManager(role: UserRoleType | null | undefined): boolean {
   return role === UserRoleType.MANAGER
 }
+
+/**
+ * Roles that can still use the app while the mess is closed: the mess prefect
+ * who closed it, and the admins above them. Managers are shut out with
+ * everyone else.
+ */
+export const CLOSURE_EXEMPT_ROLES: UserRoleType[] = [
+  UserRoleType.MESS_PREFECT,
+  UserRoleType.ADMIN,
+  UserRoleType.SUPER_ADMIN,
+]
+
+export function canEnterClosedMess(
+  role: UserRoleType | null | undefined
+): boolean {
+  return role != null && CLOSURE_EXEMPT_ROLES.includes(role)
+}
