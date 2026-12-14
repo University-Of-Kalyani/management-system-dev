@@ -1,4 +1,7 @@
+import { UserRoleType } from "@/lib/generated/prisma"
+import { isMessClosed } from "@/lib/mess-closure"
 import { requireUser } from "@/lib/require-user"
+import { MessClosedScreen } from "@/components/MessClosedScreen"
 import NavBar from "@/components/NavBar"
 import PushPromptDialog from "@/components/PushPromptDialog"
 import SideNav from "@/components/SideNav"
@@ -8,7 +11,18 @@ export default async function Layout({
 }: {
   children: React.ReactNode
 }) {
-  await requireUser()
+  const session = await requireUser()
+  if (
+    session.user.role === UserRoleType.MESS_PREFECT &&
+    (await isMessClosed())
+  ) {
+    return (
+      <>
+        <NavBar />
+        <MessClosedScreen forPrefect />
+      </>
+    )
+  }
   return (
     <>
       <PushPromptDialog />
